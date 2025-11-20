@@ -1,0 +1,23 @@
+version: 0.2
+
+phases:
+
+  build:
+    commands:
+      # --- テンプレートのパッケージング ---
+      - export PARAMETER_FILE=cloudformation/parameters/${ENVIRONMENT}/parameter-${ENVIRONMENT}.json
+      - cp ${PARAMETER_FILE} template-config.json
+
+      - echo "Packaging application stack using ${PARAMETER_FILE}..."
+      - |
+        aws cloudformation package \
+          --template-file cloudformation/templates/root-stack.yaml \
+          --s3-bucket ${ARTIFACT_BUCKET} \
+          --s3-prefix app-artifacts \
+          --output-template-file packaged-app.yaml
+
+artifacts:
+  files:
+    - packaged-app.yaml
+    - template-config.json
+  discard-paths: yes

@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Root) CICD Pipeline Stack - Orchestrator
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+    Default: "agcp"
+  EnvName:
+    Type: String
+    Default: "dev"
+  ArtifactBucket:
+    Type: String
+    Default: "S3バケット名"
+  ArtifactBucketArn:
+    Type: String
+    Default: "S3バケットARN"
+  GitHubConnectionArn:
+    Type: String
+    Description: (必須) GitHubへの接続ARN
+    Default: "GitHubへの接続ARN"
+  GitHubRepo:
+    Type: String
+    Description: GitHubリポジトリ名 (Owner/Repo)
+    Default: "GitHubリポジトリ名"
+  GitHubBranch:
+    Type: String
+    Description: トリガーするブランチ名
+    Default: "ブランチ名"
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+
+  IamRolesStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ./iam-roles.yaml
+      Parameters:
+        ProjectName: !Ref ProjectName
+        EnvName: !Ref EnvName
+        ArtifactBucketArn: !Ref ArtifactBucketArn
+        GitHubConnectionArn: !Ref GitHubConnectionArn
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+  CodeBuildStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ./codebuild.yaml
+      Parameters:
+        ProjectName: !Ref ProjectName
+        EnvName: !Ref EnvName
+        ArtifactBucket: !Ref ArtifactBucket
+        CodeBuildServiceRoleArn: !GetAtt IamRolesStack.Outputs.CodeBuildServiceRoleArn
+        CloudFormationServiceRoleArn: !GetAtt IamRolesStack.Outputs.CloudFormationServiceRoleArn
+        GitHubConnectionArn: !Ref GitHubConnectionArn
+        GitHubRepo: !Ref GitHubRepo
+        GitHubBranch: !Ref GitHubBranch
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+  PipelineStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ./pipeline.yaml
+      Parameters:
+        ProjectName: !Ref ProjectName
+        EnvName: !Ref EnvName
+        GitHubConnectionArn: !Ref GitHubConnectionArn
+        GitHubRepo: !Ref GitHubRepo
+        GitHubBranch: !Ref GitHubBranch
+        ArtifactBucket: !Ref ArtifactBucket
+        CodeBuildProjectName: !GetAtt CodeBuildStack.Outputs.ProjectName
+        PipelineServiceRoleArn: !GetAtt IamRolesStack.Outputs.PipelineServiceRoleArn
+        PipelineServiceRoleName: !GetAtt IamRolesStack.Outputs.PipelineServiceRoleName
+        CodeBuildProjectArn: !GetAtt CodeBuildStack.Outputs.ProjectArn
+        CloudFormationServiceRoleArn: !GetAtt IamRolesStack.Outputs.CloudFormationServiceRoleArn
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  PipelineName:
+    Value: !GetAtt PipelineStack.Outputs.PipelineName

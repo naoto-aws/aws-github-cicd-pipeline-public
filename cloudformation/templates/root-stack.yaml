@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Root-App) Orchestrates the Application infrastructure
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+    Default: "agcp"
+  EnvName:
+    Type: String
+    Default: "dev"
+  VpcCidr:
+    Type: String
+    Default: "10.0.0.0/16"
+    Description: VPC CIDR block for this environment
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+  VpcStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ./vpc.yaml
+      Parameters:
+        ProjectName: !Ref ProjectName
+        EnvName: !Ref EnvName
+        VpcCidr: !Ref VpcCidr
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+  SubnetStack:
+    Type: AWS::CloudFormation::Stack
+    Properties:
+      TemplateURL: ./subnet.yaml
+      Parameters:
+        ProjectName: !Ref ProjectName
+        EnvName: !Ref EnvName
+        VpcId: !GetAtt VpcStack.Outputs.VpcId
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  VpcId:
+    Description: VPC ID from the nested stack
+    Value: !GetAtt VpcStack.Outputs.VpcId

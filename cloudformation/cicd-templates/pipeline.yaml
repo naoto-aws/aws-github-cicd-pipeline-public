@@ -1,0 +1,174 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Nested) Creates the CodePipeline for CICD
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+  EnvName:
+    Type: String
+  GitHubConnectionArn:
+    Type: String
+    Default: "GitHubへの接続ARN"
+  GitHubRepo:
+    Type: String
+    Default: "GitHubリポジトリ名"
+  GitHubBranch:
+    Type: String
+    Default: "ブランチ名"
+  ArtifactBucket:
+    Type: String
+    Default: "S3バケット名"
+  CodeBuildProjectName:
+    Type: String
+  PipelineServiceRoleArn:
+    Type: String
+  PipelineServiceRoleName:
+    Type: String
+  CodeBuildProjectArn:
+    Type: String
+  CloudFormationServiceRoleArn:
+    Type: String
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+  Pipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub "${ProjectName}-${EnvName}-codepipeline-cicd"
+      RoleArn: !Ref PipelineServiceRoleArn
+      ArtifactStore:
+        Type: S3
+        Location: !Ref ArtifactBucket
+
+      Stages:
+        # --- ステージ 1: Source ---
+        - Name: Source
+          Actions:
+            - Name: GitHub_Source
+              ActionTypeId:
+                Category: Source
+                Owner: AWS
+                Provider: CodeStarSourceConnection
+                Version: '1'
+              Configuration:
+                ConnectionArn: !Ref GitHubConnectionArn
+                FullRepositoryId: !Ref GitHubRepo
+                BranchName: !Ref GitHubBranch
+                OutputArtifactFormat: CODEBUILD_CLONE_REF
+              OutputArtifacts:
+                - Name: SourceArtifact
+              RunOrder: 1
+
+        # --- ステージ 2: Build-Test-Package ---
+        - Name: Build-and-Package
+          Actions:
+            - Name: Build_and_Package
+              ActionTypeId:
+                Category: Build
+                Owner: AWS
+                Provider: CodeBuild
+                Version: '1'
+              Configuration:
+                ProjectName: !Ref CodeBuildProjectName
+              InputArtifacts:
+                - Name: SourceArtifact
+              OutputArtifacts:
+                - Name: BuildOutput
+              RunOrder: 1
+
+        # --- ステージ 3: CreateChangeSet ---
+        - Name: Create-ChangeSet
+          Actions:
+            - Name: CreateChangeSet
+              ActionTypeId:
+                Category: Deploy
+                Owner: AWS
+                Provider: CloudFormation
+                Version: '1'
+              InputArtifacts:
+                - Name: BuildOutput
+              Configuration:
+                ActionMode: CHANGE_SET_REPLACE
+                ChangeSetName: !Sub "${ProjectName}-${EnvName}-changeset"
+                StackName: !Sub "${ProjectName}-${EnvName}-app-deployment-stack"
+                TemplatePath: BuildOutput::packaged-app.yaml
+                TemplateConfiguration: BuildOutput::template-config.json
+                Capabilities: CAPABILITY_NAMED_IAM,CAPABILITY_AUTO_EXPAND
+                RoleArn: !Ref CloudFormationServiceRoleArn
+              OutputArtifacts:
+                - Name: ChangeSetArtifact
+              RunOrder: 1
+
+        # --- ステージ 4: Approval ---
+        - Name: Approval
+          Actions:
+            - Name: ManualApproval
+              ActionTypeId:
+                Category: Approval
+                Owner: AWS
+                Provider: Manual
+                Version: '1'
+              Configuration:
+                CustomData: !Sub "Stack [${ProjectName}-${EnvName}-app-deployment-stack] の変更セットを確認し、承認してください。"
+              RunOrder: 1
+
+        # --- ステージ 5: DeployExecute ---
+        - Name: Deploy-Execute
+          Actions:
+            - Name: ExecuteChangeSet
+              ActionTypeId:
+                Category: Deploy
+                Owner: AWS
+                Provider: CloudFormation
+                Version: '1'
+              InputArtifacts:
+                - Name: ChangeSetArtifact
+              Configuration:
+                ActionMode: CHANGE_SET_EXECUTE
+                ChangeSetName: !Sub "${ProjectName}-${EnvName}-changeset"
+                StackName: !Sub "${ProjectName}-${EnvName}-app-deployment-stack"
+                RoleArn: !Ref CloudFormationServiceRoleArn
+              RunOrder: 1
+
+  PipelineCodeBuildPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub "${ProjectName}-${EnvName}-codepipeline-codebuild-policy"
+      Roles:
+        - !Ref PipelineServiceRoleName
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - "codebuild:StartBuild"
+              - "codebuild:BatchGetBuilds"
+            Resource: !Ref CodeBuildProjectArn
+
+  PipelineCodeStarPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub "${ProjectName}-${EnvName}-codepipeline-codestar-policy"
+      Roles:
+        - !Ref PipelineServiceRoleName
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - "codestar-connections:UseConnection"
+            Resource: !Ref GitHubConnectionArn
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  PipelineName:
+    Value: !Ref Pipeline
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodePipeline-Name"

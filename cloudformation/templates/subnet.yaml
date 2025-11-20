@@ -1,0 +1,38 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Nested-App) Creates a simple test subnet
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+  EnvName:
+    Type: String
+  VpcId:
+    Type: String
+    Description: The VPC ID to create the subnet in
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+  PublicSubnet1a:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      CidrBlock: "10.0.1.0/24" # テスト用に1つ目のサブネットCIDRをハードコード
+      AvailabilityZone: "ap-northeast-1a" # ※東京リージョンのAZ。必要に応じて変更してください
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${EnvName}-subnet-public-1a"
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  SubnetId:
+    Description: The ID of the created subnet
+    Value: !Ref PublicSubnet1a
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-PublicSubnetId"

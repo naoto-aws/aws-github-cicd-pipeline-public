@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Nested) Creates the CodeBuild project for CFn deployment
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+  EnvName:
+    Type: String
+  CodeBuildServiceRoleArn:
+    Type: String
+  ArtifactBucket:
+    Type: String
+    Default: "S3バケット名"
+  CloudFormationServiceRoleArn:
+    Type: String
+  GitHubConnectionArn:
+    Type: String
+    Default: "GitHubへの接続ARN"
+  GitHubRepo:
+    Type: String
+    Default: "GitHubリポジトリ名"
+  GitHubBranch:
+    Type: String
+    Default: "ブランチ名"
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+  CodeBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "${ProjectName}-${EnvName}-codebuild-cicd-deploy"
+      ServiceRole: !Ref CodeBuildServiceRoleArn
+      Artifacts:
+        Type: CODEPIPELINE
+      Source:
+        Type: CODEPIPELINE
+        BuildSpec: "cloudformation/cicd-templates/buildspec.yaml"
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: "aws/codebuild/amazonlinux2-x86_64-standard:5.0"
+
+        EnvironmentVariables:
+          - Name: PROJECT_NAME
+            Value : !Ref ProjectName
+          - Name: ENVIRONMENT
+            Value : !Ref EnvName
+          - Name: CFN_ROLE_ARN
+            Type: PLAINTEXT
+            Value: !Ref CloudFormationServiceRoleArn
+          - Name: ARTIFACT_BUCKET
+            Type: PLAINTEXT
+            Value: !Ref ArtifactBucket
+          - Name: GitHubBranch
+            Type: PLAINTEXT
+            Value: !Ref GitHubBranch
+          - Name: GitHubConnectionArn
+            Type: PLAINTEXT
+            Value: !Ref GitHubConnectionArn
+          - Name: GitHubRepo
+            Type: PLAINTEXT
+            Value: !Ref GitHubRepo
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  ProjectArn:
+    Value: !GetAtt CodeBuildProject.Arn
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodeBuild-ProjectArn"
+  ProjectName:
+    Value: !Ref CodeBuildProject
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodeBuild-ProjectName"

@@ -1,0 +1,134 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: (Nested) Creates IAM Roles for the CICD Pipeline
+
+# -------------------------
+# Parameters
+#-------------------------
+Parameters:
+  ProjectName:
+    Type: String
+  EnvName:
+    Type: String
+  ArtifactBucketArn:
+    Type: String
+    Default: "S3バケットARN"
+  GitHubConnectionArn:
+    Type: String
+    Default: "GitHubへの接続ARN"
+
+# -------------------------
+# Resources
+#-------------------------
+Resources:
+  CloudFormationServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-${EnvName}-iam-cfn-service"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - "arn:aws:iam::aws:policy/AdministratorAccess"
+
+  CodeBuildServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-${EnvName}-iam-codebuild-service"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CodeBuildBasePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "s3:GetObject"
+                  - "s3:PutObject"
+                  - "s3:ListBucket"
+                Resource:
+                  - !Ref ArtifactBucketArn
+                  - !Sub "${ArtifactBucketArn}/*"
+              - Effect: Allow
+                Action:
+                  - "logs:CreateLogGroup"
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/*:*"
+              - Effect: Allow
+                Action: "codestar-connections:UseConnection"
+                Resource: !Ref GitHubConnectionArn
+
+  PipelineServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-${EnvName}-iam-codepipeline-service"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codepipeline.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CodePipelineS3Policy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "s3:GetObject"
+                  - "s3:PutObject"
+                  - "s3:ListBucket"
+                Resource:
+                  - !Ref ArtifactBucketArn
+                  - !Sub "${ArtifactBucketArn}/*"
+        - PolicyName: CodePipelineCloudFormationAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "cloudformation:DescribeStacks"
+                  - "cloudformation:DescribeChangeSet"
+                  - "cloudformation:CreateChangeSet"
+                  - "cloudformation:ExecuteChangeSet"
+                  - "cloudformation:DeleteChangeSet"
+                  - "cloudformation:TagResource"
+                  - "cloudformation:CreateStack"
+                  - "cloudformation:DeleteStack"
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/*"
+              - Effect: Allow
+                Action: "iam:PassRole"
+                Resource: !GetAtt CloudFormationServiceRole.Arn
+
+# -------------------------
+# Outputs
+#-------------------------
+Outputs:
+  CloudFormationServiceRoleArn:
+    Value: !GetAtt CloudFormationServiceRole.Arn
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CFN-RoleArn"
+  CodeBuildServiceRoleArn:
+    Value: !GetAtt CodeBuildServiceRole.Arn
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodeBuild-RoleArn"
+  PipelineServiceRoleArn:
+    Value: !GetAtt PipelineServiceRole.Arn
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodePipeline-RoleArn"
+  PipelineServiceRoleName:
+    Value: !Ref PipelineServiceRole
+    Export:
+      Name: !Sub "${ProjectName}-${EnvName}-CodePipeline-RoleName"
